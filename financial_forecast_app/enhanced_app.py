@@ -1,6 +1,15 @@
-"""
-Enhanced Financial Forecast Application
-Advanced cryptocurrency and stock trading platform with ML-powered predictions
+"""Enhanced Financial Forecast Application.
+
+Advanced cryptocurrency and stock trading platform with ML-powered
+predictions.
+
+This module exposes the :func:`main` entry point used by the
+``finforecast`` GUI script declared in ``pyproject.toml``. Environment
+variables are loaded on import via :func:`dotenv.load_dotenv`, allowing
+users to provide API keys or a desired log level in a ``.env`` file. The
+application relies on the standard :mod:`logging` configuration; adjust
+it before calling :func:`main` (for example, by setting ``LOGLEVEL`` or
+invoking :func:`logging.basicConfig`).
 """
 
 import sys
@@ -12,6 +21,7 @@ import time
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 import warnings
+import logging
 warnings.filterwarnings('ignore')
 
 # Core libraries
@@ -69,7 +79,9 @@ CONFIG = {
     'max_news_articles': 100,
     'default_symbols': ['BTC-USD', 'ETH-USD', 'SOL-USD', 'ADA-USD', 'DOT-USD'],
     'technical_indicators': ['SMA', 'EMA', 'RSI', 'MACD', 'BB', 'STOCH'],
-    'ml_models': ['LSTM', 'RandomForest', 'GradientBoosting', 'Linear']
+    'ml_models': ['LSTM', 'RandomForest', 'GradientBoosting', 'Linear'],
+    # Frequency (seconds) for refreshing news sentiment data
+    'news_refresh_interval': 300
 }
 
 class DatabaseManager:
@@ -185,10 +197,13 @@ class MLPredictor:
             for name, model in models.items():
                 pred = model.predict(last_features_scaled)[0]
                 ensemble_predictions.append(pred)
-            
-            predictions['ensemble'] = np.mean(ensemble_predictions)
-            predictions['confidence'] = 1.0 - np.std(ensemble_predictions) / np.mean(ensemble_predictions)
-        
+
+            mean_pred = np.mean(ensemble_predictions)
+            predictions['ensemble'] = mean_pred
+            # Avoid division by zero and negative confidence values
+            denom = abs(mean_pred) if mean_pred != 0 else 1e-9
+            predictions['confidence'] = max(0.0, 1.0 - np.std(ensemble_predictions) / denom)
+
         return predictions
 
 class DataFetcher(QThread):
@@ -1173,14 +1188,33 @@ class EnhancedFinancialApp(QMainWindow):
             # Add position logic here
             pass
 
-if __name__ == "__main__":
+
+def main() -> int:
+    """Start the Enhanced Financial Forecast GUI.
+
+    This function serves as the entry point for the :mod:`finforecast`
+    console script defined in ``pyproject.toml``. It initialises a Qt
+    application, applies the ``Fusion`` style for a consistent cross-
+    platform appearance and launches :class:`EnhancedFinancialApp`.
+
+    Environment variables from a ``.env`` file are loaded when the
+    module is imported. Configure any required API keys or logging
+    preferences (for example via ``LOGLEVEL`` or
+    :func:`logging.basicConfig`) before invoking this function.
+
+    Returns
+    -------
+    int
+        The Qt application's exit status code.
+    """
     app = QApplication(sys.argv)
-    
-    # Set application style
     app.setStyle('Fusion')
-    
-    # Create and show main window
+
     window = EnhancedFinancialApp()
     window.show()
-    
-    sys.exit(app.exec())
+
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
